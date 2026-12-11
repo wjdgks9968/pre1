@@ -1,58 +1,680 @@
-<!doctype html>
+<!DOCTYPE html>
+<script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zg14tqr0vq");
+</script>
 <html lang="ko">
 <head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f4f1e8">
-  <meta name="description" content="수원 스트레스 위험 지도 최종발표. 지면에 기록한 장소와 기억을, 여러 사람이 함께 기록하는 웹 지도로 옮긴 과정입니다.">
-  <title>스트레스 위험 지도 — 지면 지도에서 참여형 웹으로</title>
-  <link rel="stylesheet" href="022_style.css">
-  <script src="022_content.js" defer></script><script src="022_app.js" defer></script>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>스트레스 위험 지도 · Urban Stress Mitigation Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Zilla+Slab:wght@700&family=Kaushan+Script&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  /* ── 포스터 기반 디자인 토큰 ─────────────────────────────
+     인터페이스: 흑·백·회색만 사용 / 모서리 둥글림 없음
+     색상은 스트레스 카테고리에만 사용 */
+  :root {
+    --ink: #111;          /* 테두리·제목 */
+    --gray-1: #4a4a4a;    /* 본문 */
+    --gray-2: #8c8c8c;    /* 보조 텍스트 (포스터 소개 문단 톤) */
+    --gray-3: #c9c9c9;    /* 구분선·점선 */
+    --gray-4: #f2f2f2;    /* hover */
+    --paper: #fff;
+    --line: 1px;          /* 포스터의 얇은 박스 선 */
+    --line-bold: 2px;
+    --f-body: "Noto Sans KR", "Pretendard", sans-serif;
+    --f-title-ko: "Black Han Sans", "Noto Sans KR", sans-serif;
+    --f-title-en: "Zilla Slab", "Rockwell", Georgia, serif;
+    --f-script: "Kaushan Script", "Brush Script MT", cursive;
+  }
+  * { box-sizing: border-box; border-radius: 0 !important; }
+  span { color: #000000; }   /* 모든 span 글씨는 검정 */
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--paper); color: var(--gray-1);
+    font: 13px/1.55 var(--f-body);
+    display: flex; flex-direction: column;
+    padding: 16px; gap: 10px;
+  }
+
+  /* ── 헤더: 포스터 상단 박스 (소개 | 제목 | 범례) ── */
+  header {
+    border: var(--line) solid var(--ink);
+    display: grid; grid-template-columns: 1.1fr 1.2fr 1.3fr;
+  }
+  body > *, header > section { min-width: 0; }
+  header > section { padding: 12px 16px; }
+  header > section + section { border-width: var(--line) solid var(--ink); }
+  .intro { color: var(--gray-2); font-size: 11.5px; line-height: 1.6; margin: 0; }
+
+  .title { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 4px; }
+  .title h1 {
+    margin: 0; font: 400 clamp(30px, 4.2vw, 60px)/1.1 var(--f-title-ko); letter-spacing: 1px;
+    color: #fff; -webkit-text-stroke: 1.4px var(--ink);
+  }
+  .title h2 {
+    margin: 0; font: 700 clamp(17px, 2.1vw, 30px)/1.2 var(--f-title-en); color: var(--ink);
+    border-bottom: var(--line) solid var(--ink); padding-bottom: 6px; width: 100%;
+  }
+  .title .script { margin: 8px 0 0; font: 15px var(--f-script); color: var(--ink); }
+
+  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; align-content: center; }
+  .legend h4 { margin: 0 0 3px; font-size: 11px; font-weight: 700; color: var(--ink); }
+  .legend button {
+    display: flex; align-items: center; gap: 6px; width: 100%;
+    background: none; border: 0; padding: 1px 0; cursor: pointer;
+    font: 10.5px var(--f-body); color: var(--gray-1); text-align: left;
+  }
+  .legend button::before {
+    content: ""; flex: none; width: 12px; height: 12px; background: var(--c);
+    border: var(--line) solid rgba(0,0,0,.15);
+  }
+  .legend button.off { color: var(--gray-3); text-decoration: line-through; }
+  .legend button.off::before { background: transparent; border-color: var(--gray-3); }
+  .legend .hint { grid-column: 1 / -1; font-size: 10px; color: var(--gray-2); margin: 0; }
+
+  /* ── 본문: 지도 프레임 + 우측 Total list of Place 기둥 ── */
+  .main { flex: 1; display: flex; gap: 10px; min-height: 0; }
+  .map-frame { flex: 1; position: relative; border: var(--line) dashed var(--gray-2); min-height: 0; }
+  #map { position: absolute; inset: 0; background: #fff; }
+
+  /* 베이스맵을 포스터처럼 흰 바탕·회색 도로로 */
+  .leaflet-tile-pane { filter: grayscale(1) contrast(.8) brightness(1.12); opacity: .55; }
+  /* 스트레스 영역: 포스터의 번지는 색면 + 투명 겹침 */
+  .leaflet-stress-pane { filter: blur(9px); mix-blend-mode: multiply; }
+
+  /* stress profile 박스 (포스터 지도 우상단) */
+  .profile {
+    position: absolute; top: 12px; right: 12px; z-index: 500;
+    background: rgba(255,255,255,.92); border: var(--line-bold) solid var(--ink);
+    width: 210px; padding: 0 10px 8px;
+  }
+  .boxed-title {
+    margin: 8px 0; padding: 2px 8px; border: var(--line-bold) solid var(--ink);
+    font: 700 16px/1.3 var(--f-title-en); text-align: center;
+    color: var(--ink);
+  }
+  .profile svg { display: block; width: 100%; height: auto; }
+  .profile svg text { font: 7.3px var(--f-body); fill: var(--gray-1); }
+  .profile .scale { display: flex; justify-content: space-between; font-size: 9.5px; color: var(--gray-2); margin-top: 4px; }
+
+  aside {
+    width: 230px; border: var(--line) solid var(--ink);
+    display: flex; flex-direction: column; min-height: 0; padding: 0 10px;
+  }
+  aside ol { list-style: none; margin: 0 0 10px; padding: 0; overflow-y: auto; flex: 1; border-top: var(--line) solid var(--ink); }
+  aside li {
+    display: flex; gap: 6px; padding: 3px 4px; cursor: pointer;
+    font-size: 11.5px; color: var(--gray-2); border-bottom: var(--line) dotted var(--gray-3);
+  }
+  aside li:hover, aside li.active { background: var(--gray-4); color: var(--ink); }
+  aside li .n { width: 22px; flex: none; color: var(--ink); font-weight: 700; }
+  aside ol.off { opacity: .35; }
+
+  footer { font-size: 10.5px; color: var(--gray-2); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+  /* ── 좋은 기억 장소 마커: 검정 정사각형 + 흰 번호 ── */
+  .pin {
+    width: 20px; height: 20px; background: var(--ink); color: #fff;
+    border: var(--line-bold) solid #fff; outline: var(--line) solid var(--ink);
+    font: 700 10px/16px var(--f-body); text-align: center;
+  }
+  .pin.active { background: #fff; color: var(--ink); border-color: var(--ink); outline-width: 3px; }
+
+  /* ── Leaflet 컨트롤·팝업을 포스터 스타일로 ── */
+  .leaflet-bar, .leaflet-control-layers { border: var(--line-bold) solid var(--ink) !important; box-shadow: none !important; }
+  .leaflet-bar a { color: var(--ink); border-bottom-color: var(--ink); }
+  .leaflet-control-layers { font: 12px var(--f-body); color: var(--ink); padding: 4px 8px; }
+  .leaflet-control-layers-overlays label { margin: 2px 0; }
+  .leaflet-control-layers input { accent-color: var(--ink); }
+  .leaflet-popup-content-wrapper { border: var(--line-bold) solid var(--ink); box-shadow: 3px 3px 0 var(--gray-3); }
+  .leaflet-popup-tip { border: var(--line-bold) solid var(--ink); box-shadow: none; }
+  .leaflet-popup-content { margin: 12px 14px; font: 12px/1.5 var(--f-body); color: var(--gray-1); min-width: 190px; }
+  .pop-no { font: 700 11px var(--f-title-en); color: #000000; }
+  .pop-name { display: block; font-size: 14px; font-weight: 700; color: var(--ink); border-bottom: var(--line) solid var(--ink); padding-bottom: 4px; margin-bottom: 6px; }
+  .pop-meta { display: block; color: #000000; font-size: 11px; }
+  .pop-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; }
+  .pop-chip::before { content: ""; width: 10px; height: 10px; background: var(--c); }
+  .btn-row { display: flex; margin-top: 10px; border: var(--line) solid var(--ink); }
+  .btn { flex: 1; text-align: center; padding: 5px 4px; text-decoration: none; font-size: 11.5px; color: var(--ink) !important; background: #fff; }
+  .btn + .btn { border-left: var(--line) solid var(--ink); }
+  .btn:hover { background: var(--ink); color: #fff !important; }
+
+  @media (max-width: 900px) {
+    header { grid-template-columns: 1fr 1fr; }
+    header > .intro-box { grid-column: 1 / -1; border-bottom: var(--line) solid var(--ink); }
+  
+  }
+
+  /* ── 모바일 (≤ 640px) ─────────────────────────────
+     순서: 제목 → 지도 → 범례 → 장소 목록 → 소개글 → 푸터
+     header/.main 상자를 풀어(display: contents) 각 섹션을 세로로 재배치 */
+  @media (max-width: 640px) {
+    html, body { height: auto; }
+    body { padding: 12px; gap: 12px; font-size: 14px; }
+
+    header, .main { display: contents; }
+    header > section, .map-frame, aside { border: var(--line) solid var(--ink) !important; }
+    .title       { order: 1; padding: 16px 12px; }
+    .map-frame   { order: 2; }
+    .legend      { order: 3; }
+    aside        { order: 4; }
+    .intro-box   { order: 5; }
+    footer       { order: 6; }
+
+    /* 제목 */
+    .title h1 { font-size: clamp(30px, 10vw, 40px); }
+    .title h2 { font-size: clamp(17px, 5.4vw, 22px); }
+    .title .script { font-size: 14px; margin-top: 6px; }
+
+    /* 지도: 화면 높이에 맞추되 너무 작거나 크지 않게 */
+    .map-frame { flex: none; height: 68vh; height: 68svh; min-height: 380px; max-height: 640px; border-style: dashed !important; border-color: var(--gray-2) !important; }
+
+    /* stress profile: 지도를 덜 가리도록 작게, 라벨 숨김 */
+    .profile { width: 108px; top: auto; bottom: 10px; right: 10px; padding: 0 6px 6px; }
+    .profile .boxed-title { font-size: 11px; margin: 6px 0; padding: 1px 4px; }
+    .profile svg text, .profile .scale { display: none; }
+    .profile svg { margin: -6px; width: calc(100% + 12px); }
+
+    /* 범례: 손가락으로 누르기 쉬운 크기 */
+    .legend { grid-template-columns: 1fr 1fr; gap: 12px 10px; padding: 14px 12px; }
+    .legend h4 { font-size: 12px; margin-bottom: 4px; }
+    .legend button { font-size: 12px; min-height: 34px; padding: 4px 0; line-height: 1.3; }
+    .legend button::before { width: 16px; height: 16px; }
+    .legend .hint { font-size: 11.5px; }
+
+    /* 장소 목록: 내부 스크롤 없이 페이지와 함께 스크롤 */
+    aside { width: auto; max-height: none; padding: 0 12px; }
+    aside ol { overflow: visible; flex: none; }
+    aside li { font-size: 14px; padding: 11px 4px; min-height: 44px; align-items: center; }
+    aside li .n { width: 30px; }
+
+    /* 소개글 */
+    .intro { font-size: 13px; line-height: 1.7; }
+
+    footer { font-size: 11.5px; flex-direction: column; gap: 2px; padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+    /* 지도 컨트롤·팝업 */
+    .leaflet-control-layers { font-size: 13px; }
+    .leaflet-control-layers-overlays label { margin: 6px 0; }
+    .leaflet-bar a { width: 36px !important; height: 36px !important; line-height: 36px !important; font-size: 20px !important; }
+    .leaflet-popup-content { min-width: 0; width: min(240px, 70vw) !important; font-size: 13px; }
+    .pop-name { font-size: 15px; }
+    .btn { padding: 11px 4px; font-size: 13px; }
+    .pin { width: 26px; height: 26px; font-size: 12px; line-height: 22px; }
+  }
+
+  /* 터치 기기에서는 hover 효과가 눌린 채 남지 않도록 */
+  @media (hover: none) {
+    aside li:hover:not(.active) { background: none; color: inherit; }
+    .btn:hover { background: #fff; color: var(--ink) !important; }
+  }
+
+  .place-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .place-action {
+    background: #fff; color: var(--ink); border: 1px solid currentColor;
+    border-radius: 0; padding: 6px 9px; font: inherit; cursor: pointer;
+  }
+  #place-status { margin: 5px 0; font-size: 12px; }
+  #place-status:empty { display: none; }
+  #place-dialog { width: min(400px, 90vw); max-height: 90vh; border: 2px solid var(--ink); }
+  #place-dialog::backdrop { background: #0006; }
+  #place-form { display: grid; gap: 10px; }
+  #place-form h2 { margin: 0; }
+  #place-form label { display: grid; gap: 3px; }
+  #place-form input, #place-form textarea { width: 100%; font: inherit; }
+</style>
 </head>
 <body>
-  <a class="skip-link" href="#main">본문으로 이동</a>
-  <header class="topbar"><a class="wordmark" href="#start"><span class="mark" aria-hidden="true">+</span> 스트레스 위험 지도</a><nav aria-label="발표 구간"><a href="#origin">출발점</a><a href="#observation">사용자 반응</a><a href="#decision">판단과 변화</a><a href="#result">결과</a></nav><a class="work-link" data-work-link target="_blank" rel="noopener">작품 웹 보기</a></header>
-  <main id="main">
-    <section class="hero section" id="start" aria-labelledby="hero-title">
-      <div class="hero-top"><p class="eyebrow">SUWON / DESIGN PROJECT</p><p class="eyebrow">최종발표 · 김정한</p></div>
-      <div class="hero-layout"><div class="hero-copy"><p class="overline">스트레스 위험 지도</p><h1 id="hero-title">지면 지도에서<br><span>참여형 웹으로.</span></h1><p class="hero-intro">내가 기록한 장소에서,<br>함께 기록하는 지도로.</p><p class="hero-description">수원에서의 장소와 기억을 담은 지면 지도.<br>그 이후의 이야기도 계속 쌓일 수 있도록 웹으로 옮겼습니다.</p><a class="button primary" href="#origin">발표 읽기</a></div>
-      <div class="hero-exhibit"><div class="exhibit-label"><span>기록의 출발점</span><span>PRINT MAP</span></div><div class="paper-mount" data-asset="printMap"><div class="missing-art"><span class="paper-corner" aria-hidden="true"></span><p class="eyebrow">ORIGINAL MAP</p><p class="missing-title">수원 스트레스<br>위험 지도</p><p class="missing-note">원본 지면 지도 이미지 삽입 예정</p><p class="tiny">원본 파일 위치 (확인 안 됨)</p></div></div><p class="caption">지면으로 먼저 제작한 지도에서 출발했습니다.<br>원본 이미지를 확인하면 이 자리에 넣습니다.</p></div></div>
-      <div class="hero-bottom"><span>한 번의 기록에서, 이어지는 기록으로</span><span>세로로 내려 읽어주세요</span></div>
-    </section>
 
-    <section class="section origin" id="origin" aria-labelledby="origin-title">
-      <div class="section-heading"><p class="eyebrow">출발점과 의도</p><h2 id="origin-title">지면 이후에도,<br>지도는 계속될 수 있을까.</h2></div>
-      <div class="origin-copy"><p class="lead">지면 지도는 제작 당시의 장소와 기억을 남깁니다.<br>웹 지도에는 그다음의 장소를 더할 수 있습니다.</p><p>친구들이 좋아하는 장소를 알고 싶었습니다. 제가 알고 있는 장소를 보여주는 데서 출발해, 여러 사람이 자신의 장소를 남기는 지도를 만들고 싶었습니다.</p></div>
-      <div class="medium-comparison"><div><p class="small-label">지면 지도</p><h3>제작 당시의<br>장소와 기억</h3><p>한 시점의 경험을 한 장에 기록합니다.</p></div><div><p class="small-label blue">참여형 웹 지도</p><h3>그 이후에도<br>더해지는 장소</h3><p>기존 장소를 살펴보고, 자신의 장소를 남깁니다.</p></div></div>
-      <figure class="wide-figure"><div class="browser-line"><span class="browser-dots" aria-hidden="true">● ● ●</span><span>suwonmap.netlify.app</span><span>실제 공개 화면</span></div><div class="asset-frame" data-asset="mapOverview"><div class="asset-placeholder"><p>실제 작품 웹 전체 화면</p><span>캡처 자료 준비 중</span></div></div><figcaption>2026년 12월 11일 공개 화면 캡처. 지도, 범례, 기획 의도, 장소 목록 영역의 배치를 보여줍니다. 기능 수정본과 공개본의 버전은 다릅니다.</figcaption></figure>
-    </section>
+<header>
+  <section class="intro-box">
+    <p class="intro">
+      세로토닌과 도파민을 주제로 두 영역간의 싸움으로 지도주제 프로젝트를 하려고 하였다. 이후 보완하여
+      세로토닌과 도파민을 스트레스 완화의 해결책으로 시나리오를 만들어 두 영역의 대치가 아닌 해결방안을
+      모색하는 것을 주제로 하였다. 지역은 대한민국 경기도 수원시로 선정 하였으며, 선정 이유는 오래지낸 곳일 수록
+      그곳에 좋은기억 및 나쁜기억이 혼재 되어있고 스트레스 완화는 주관적인 영역이기 때문에 고향인 수원으로
+      선정하였다. 이 지도는 스털링 로드의 후각 지도를 참고하여 제작하였으며, 자료조사는 영국의 예술가인
+      케이트 맥린이 개발한 감각 지도 도구 기반으로 하였다.
+    </p>
+  </section>
+  <section class="title">
+    <h1>스트레스 위험 지도</h1>
+    <h2>Urban Stress Mitigation Map</h2>
+    <p class="script">Where to breathe, reset, and feel lighter in Suwon.</p>
+  </section>
+  <section class="legend" id="legend"></section>
+</header>
 
-    <section class="section observation" id="observation" aria-labelledby="observation-title">
-      <div class="section-heading"><p class="eyebrow">실제 사람에게 보여주다</p><h2 id="observation-title">클릭보다<br><span class="blue">먼저 본 것들.</span></h2></div>
-      <div class="observation-intro"><p class="lead">비슷한 동네에 사는 친구에게<br>지도를 보여주었습니다.</p><p>친구는 지도 위 장소를 클릭하기에 앞서 범례와 장소 목록을 살펴보고, 기획 의도를 먼저 읽었습니다.</p><p class="source-line">근거: 제작자가 전한 친구 사용 관찰</p></div>
-      <div class="expectation-comparison"><div><p class="small-label">나의 예상</p><p>지도 위 장소부터<br> <strong>클릭할 것이다.</strong></p></div><div class="actual"><p class="small-label">실제 관찰</p><p>범례·장소 목록을 확인하고<br> <strong>기획 의도를 먼저 읽었다.</strong></p></div></div>
-      <div class="annotation-wrap"><figure class="annotated-map"><div class="asset-frame" data-asset="mapAnnotated"><div class="asset-placeholder"><p>실제 지도 캡처에 주석을 표시합니다</p><span>예상: 지도 위 장소 / 관찰: 범례·장소 목록·기획 의도</span></div></div><div class="annotations" id="annotations" hidden><button class="annotation ann-intent" data-focus="intent" aria-pressed="false">기획 의도</button><button class="annotation ann-legend" data-focus="legend" aria-pressed="false">범례</button><button class="annotation ann-list" data-focus="list" aria-pressed="false">장소 목록</button><span class="map-expectation">예상했던 출발점 · 지도 위 장소</span></div><figcaption>현재 작품 웹 캡처에 관찰 내용을 표시한 설명용 주석입니다. 당시 사용 화면의 녹화는 아닙니다.</figcaption></figure><div class="annotation-copy"><p class="small-label">친구가 먼저 살펴본 요소</p><button data-focus="legend" class="evidence-item" aria-pressed="false"><span>범례</span><p>지도의 색과 분류를 살펴봤습니다.</p></button><button data-focus="list" class="evidence-item" aria-pressed="false"><span>장소 목록</span><p>어떤 장소가 담겨 있는지 확인했습니다.</p></button><button data-focus="intent" class="evidence-item" aria-pressed="false"><span>기획 의도</span><p>지도를 만든 이유를 먼저 읽었습니다.</p></button><p class="caption">세 요소 사이의 정확한 순서는<br>(확인 안 됨)입니다.</p></div></div>
-      <p class="observation-takeaway">제가 먼저 보리라 생각한 것과,<br> <strong>사용자가 먼저 확인한 것은 달랐습니다.</strong></p>
-    </section>
+<div class="main">
+  <div class="map-frame">
+    <div id="map"></div>
+    <div class="profile" aria-label="stress profile">
+      <div class="boxed-title">stress profile</div>
+      <svg id="wheel" viewBox="-110 -110 220 220" role="img" aria-label="스트레스 카테고리 휠"></svg>
+      <div class="scale"><span>■ 진함 = 강함</span><span>■ 옅음 = 약함</span></div>
+    </div>
+  </div>
+  <aside>
+    <div class="boxed-title">Total list of Place</div>
+    <div class="place-actions">
+      <button type="button" class="place-action" id="add-place" disabled>장소 추가</button>
+      <a class="place-action" id="admin-login" href="/admin">제작자 로그인</a>
+      <button type="button" class="place-action" id="admin-logout" hidden>로그아웃</button>
+    </div>
+    <p id="place-status" role="status"></p>
+    <ol id="list"></ol>
+  </aside>
+</div>
 
-    <section class="section decision" id="decision" aria-labelledby="decision-title">
-      <div class="section-heading"><p class="eyebrow">근거를 보고 내린 판단</p><h2 id="decision-title">보는 지도에서,<br>직접 남기는 지도로.</h2></div>
-      <p class="section-intro">친구의 탐색 행동을 관찰한 일과,<br>머무는 시간이 짧다고 판단한 일은 구분해서 설명합니다.</p>
-      <div class="reasoning"><article><p class="small-label">확인된 관찰</p><h3>친구는 안내 요소를<br>장소 클릭보다 먼저 봤습니다.</h3><p>이 관찰은 제가 예상했던 탐색 방식과 실제 행동의 차이를 보여줍니다. 이것만으로 체류 시간이 짧았다고 판단할 수는 없습니다.</p><p class="evidence-tag">직접 관찰에 대한 제작자 설명</p></article><article><p class="small-label">제작자의 판단과 변경</p><h3>방문자가 참여할 수 있는<br>행동을 더하고 싶었습니다.</h3><p>웹사이트에 머무는 시간이 예상보다 짧다고 판단했고, 방문자가 직접 장소를 추가할 수 있는 기능을 넣었습니다.</p><p class="uncertain">체류 시간의 확인 방법·구체적 수치 (확인 안 됨)</p></article></div>
-      <div class="decision-ledger"><article><span class="ledger-label">추가</span><div><h3>방문자의 장소 등록</h3><p>기존 장소를 보는 경험에, 자신의 장소를 직접 남기는 경험을 더했습니다.</p></div></article><article><span class="ledger-label">삭제</span><div><h3>제작자 로그인</h3><p>버튼이 반응하지 않았던 문제를 겪은 뒤, 제작자 로그인을 빼고 장소 추가 기능을 제대로 구현하는 방향을 선택했습니다.</p></div></article><article><span class="ledger-label">추가 확인</span><div><h3>장소의 주소와 지도 위치</h3><p>‘정한’, ‘찐스뉴욕베이글’의 위치 차이를 확인한 뒤, 장소 목록의 주소와 좌표를 점검하도록 했습니다. 전체 장소의 검증 완료 여부는 (확인 안 됨)입니다.</p></div></article></div>
-      <details class="evidence-details"><summary>판단에 사용한 근거와 아직 확인할 것</summary><div><p><strong>관찰:</strong> 비슷한 동네에 사는 친구가 범례·장소 목록·기획 의도를 먼저 봤다는 제작자의 설명을 사용했습니다. 이를 전체 사용자 행동으로 일반화하지 않았습니다.</p><p><strong>체류 시간:</strong> 짧다고 판단했다는 설명만 확인됩니다. Clarity 사용 여부, 측정 기간, 실제 체류 시간은 (확인 안 됨)입니다.</p><p><strong>유지한 결정:</strong> 특정 요소를 관찰 근거로 그대로 유지했다고 설명할 실제 사례는 (확인 안 됨)입니다.</p><p><strong>위치 점검:</strong> 작업 기록에는 기존 41곳 중 12곳의 주소·좌표 보정이 남아 있습니다. 전체 목록의 정확성과 운영 웹 반영 여부를 모두 확인한 결과는 아닙니다.</p></div></details>
-    </section>
+<dialog id="place-dialog" aria-labelledby="place-heading">
+  <form id="place-form">
+    <h2 id="place-heading">장소 추가</h2>
+    <label>장소 이름 <input name="name" maxlength="80" required autofocus></label>
+    <label>주소 (선택) <input name="addr" maxlength="160"></label>
+    <label>설명 (선택) <textarea name="desc" maxlength="500"></textarea></label>
+    <p id="place-coordinates"></p>
+    <p id="place-error" role="status"></p>
+    <div class="place-actions">
+      <button class="place-action" type="submit">저장</button>
+      <button class="place-action" id="cancel-place" type="button">취소</button>
+    </div>
+  </form>
+</dialog>
 
-    <section class="section experience" id="experience" aria-labelledby="experience-title">
-      <div class="section-heading"><p class="eyebrow">최종 작업의 핵심 경험</p><h2 id="experience-title">나의 장소를 남기면,<br>지도의 기록이 됩니다.</h2></div>
-      <p class="section-intro">장소 추가 기능을 구현했고, 미리보기에서 동작한다는 확인을 받았습니다.<br>현재 공개 주소에는 이전 버전이 남아 있어, 수정본의 최종 화면은 추가 확인이 필요합니다.</p>
-      <div class="flow-figures"><figure><div class="flow-heading"><span>입력</span><h3>장소를 남기는 화면</h3></div><div class="asset-frame portrait-frame" data-asset="addPlace"><div class="asset-placeholder"><p>실제 장소 입력 화면</p><span>작품 웹 캡처 삽입 예정</span></div></div><figcaption>실제 작품 웹에서 장소 추가 화면을 확인합니다.</figcaption></figure><figure><div class="flow-heading"><span>기록</span><h3>지도에 쌓이는 장소</h3></div><div class="asset-frame portrait-frame" data-asset="placeResult"><div class="asset-placeholder"><p>장소 등록 후 실제 지도 화면</p><span>등록 결과 캡처 (확인 안 됨)</span></div></div><figcaption data-result-caption>등록 후 지도에 표시된 실제 결과 이미지를 넣을 자리입니다.</figcaption></figure></div>
-      <p class="quiet-note">기능 수정본은 미리보기에서 확인한 결과입니다. 참여 증가와 실제 장소 등록 수는 (확인 안 됨)입니다.</p>
-    </section>
+<footer>
+  <span>좋은 기억 장소 1–41 · 스트레스 지점 42–86</span>
+  <span>지도 우클릭(길게 누르기) → 좌표 확인</span>
+</footer>
 
-    <section class="section ai-section" id="ai" aria-labelledby="ai-title"><div><p class="eyebrow">AI와 작업한 방식</p><h2 id="ai-title">시안을 만드는 도움,<br>판단의 기준은 실제 작업.</h2><p class="section-intro">AI로 발표 웹 디자인 후보와 이미지 시안을 만들었습니다.<br>발표의 사실은 실제 작업과 관찰을 기준으로 정리했습니다.</p></div><div class="ai-decisions"><article><p class="small-label">선택한 방향</p><h3>지면 지도에서 참여형 웹으로</h3><p>첫 화면에서 지면 지도를 보여주고, 관찰과 판단, 결과로 이어지는 세로 스크롤 구성을 선택했습니다.</p></article><article><p class="small-label">수정한 사용 방식</p><h3>예시 화면은 실제 작품 자료로</h3><p>시안에 있는 지도와 입력 화면은 예시이므로, 발표에는 원본 지면 지도와 실제 작품 캡처를 사용하기로 했습니다.</p></article><article><p class="small-label">기록의 범위</p><p>구체적으로 거절한 AI 제안과 그 이유는 (확인 안 됨)입니다. 확인되지 않은 사용자 반응과 수치는 넣지 않았습니다.</p></article></div></section>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  // ─────────────────────────────────────────────
+  // 1. 스트레스 카테고리 (포스터 범례 색상 그대로)
+  // ─────────────────────────────────────────────
+  const GROUPS = [
+    { name: "물리적 환경", cats: ["noise", "glare"] },
+    { name: "접근성 · 이동피로", cats: ["obstacle", "transfer"] },
+    { name: "군중 혼잡", cats: ["crowd", "traffic"] },
+    { name: "위생 · 청결", cats: ["trash", "pests"] },
+    { name: "안전 · 치안", cats: ["dark", "danger"] }
+  ];
+  const CATS = {
+    noise:    { ko: "소음",        en: "Noise",               color: "#FFE600" },
+    glare:    { ko: "시각적 혼잡", en: "Lighting/Glare",      color: "#F5C400" },
+    obstacle: { ko: "보행 장애",   en: "Obstacles",           color: "#6CC24A" },
+    transfer: { ko: "환승 스트레스", en: "Transfers",         color: "#00B3B3" },
+    crowd:    { ko: "보행 혼잡",   en: "Pedestrian Density",  color: "#FF7FBF" },
+    traffic:  { ko: "차량 혼잡",   en: "Traffic Congestion",  color: "#E60026" },
+    trash:    { ko: "쓰레기",      en: "Trash",               color: "#5BC8F5" },
+    pests:    { ko: "해충",        en: "Pests",               color: "#0057A8" },
+    dark:     { ko: "조도 불량",   en: "Dark Spots",          color: "#7B68EE" },
+    danger:   { ko: "교통 위험",   en: "Road/Transit Risk",   color: "#6A1B9A" }
+  };
 
-    <section class="section result" id="result" aria-labelledby="result-title"><p class="eyebrow">최종 결과와 소감</p><h2 id="result-title">지도의 끝을<br><span>닫지 않는 것.</span></h2><div class="result-layout"><p class="lead">이번 결과에서 중요하게 본 것은,<br>여러 사람이 남긴 장소 기록이<br>계속 쌓일 수 있다는 점입니다.</p><div><p>처음에는 제가 기억하는 수원의 장소를 보여주려 했습니다. 웹으로 옮기면서 그다음의 기억도 담을 수 있는 형태를 만들었습니다.</p><p>현재의 결과는 장소를 함께 기록할 수 있는 지도입니다. 그 가능성이 실제 참여로 이어지는지는 앞으로 확인해야 합니다.</p><a class="button primary" data-work-link target="_blank" rel="noopener">작품 웹에서 직접 살펴보기</a></div></div><div class="closing-line"><span>스트레스 위험 지도</span><span>김정한 · 최종발표</span></div></section>
-  </main>
-  <footer class="site-footer"><p>수원에서의 장소와 기억을, 함께 기록합니다.</p><div><a data-work-link target="_blank" rel="noopener">작품 웹</a><a href="#start">처음으로</a></div><details><summary>자료 및 확인 범위</summary><div><p>발표 내용: 제작자가 제공한 프로젝트 설명과 친구 사용 관찰, 장소 추가·로그인 제거·위치 보정 작업 기록.</p><p>실제 작품: <a data-work-link target="_blank" rel="noopener">수원 스트레스 위험 지도</a>. 현재 캡처는 과거 관찰 당시의 녹화가 아닙니다.</p><p>원본 지면 지도, 관찰 당시 화면, 체류 시간 수치, 실제 참여 증가, 누적 등록 수는 (확인 안 됨)입니다. 자료가 없는 화면은 삽입 예정으로 표시했습니다.</p></div></details></footer>
-  <div class="reading-progress" aria-hidden="true"><span></span></div>
-</body></html>
+  // ─────────────────────────────────────────────
+  // 3. 스트레스 지점 42–86 (색면 · 투명도)
+  //    cat: 위 CATS 키 / level: 1(약함)~3(강함) / 좌표는 모두 추정값
+  //    ※ 카테고리와 강도는 장소 이름으로 추정한 값입니다. 조사 기록에 맞게 고쳐 주세요.
+  // ─────────────────────────────────────────────
+  const stress = [
+    { no: 42, name: "수원역 로데오",            cat: "crowd",    level: 3, lat: 37.2672, lng: 127.0030 },
+    { no: 43, name: "수원역 환승센터",          cat: "transfer", level: 3, lat: 37.2660, lng: 126.9995 },
+    { no: 44, name: "장안문 사거리",            cat: "traffic",  level: 2, lat: 37.2893, lng: 127.0138 },
+    { no: 45, name: "수원월드컵경기장",         cat: "noise",    level: 2, lat: 37.2866, lng: 127.0367 },
+    { no: 46, name: "행궁동 카페거리",          cat: "crowd",    level: 2, lat: 37.2842, lng: 127.0162 },
+    { no: 47, name: "동수원 IC",                cat: "traffic",  level: 3, lat: 37.2500, lng: 127.0590 },
+    { no: 48, name: "매탄로 100번길",           cat: "trash",    level: 2, lat: 37.2640, lng: 127.0420 },
+    { no: 49, name: "정자시장",                 cat: "trash",    level: 2, lat: 37.2985, lng: 126.9985 },
+    { no: 50, name: "수원컨벤션센터",           cat: "glare",    level: 1, lat: 37.2856, lng: 127.0567 },
+    { no: 51, name: "수원천 매향교",            cat: "pests",    level: 2, lat: 37.2790, lng: 127.0185 },
+    { no: 52, name: "아주대학교 정문 앞 교차로", cat: "danger",  level: 2, lat: 37.2795, lng: 127.0440 },
+    { no: 53, name: "농협은행 경기영업본부",    cat: "traffic",  level: 1, lat: 37.2660, lng: 127.0300 },
+    { no: 54, name: "팔달로",                   cat: "traffic",  level: 2, lat: 37.2760, lng: 127.0150 },
+    { no: 55, name: "고등로",                   cat: "obstacle", level: 2, lat: 37.2720, lng: 127.0060 },
+    { no: 56, name: "남문시장 일대",            cat: "crowd",    level: 3, lat: 37.2778, lng: 127.0175 },
+    { no: 57, name: "매탄로 79번길",            cat: "trash",    level: 1, lat: 37.2630, lng: 127.0400 },
+    { no: 58, name: "권선구 113-6구역",         cat: "dark",     level: 2, lat: 37.2600, lng: 127.0200 },
+    { no: 59, name: "월드컵로",                 cat: "traffic",  level: 2, lat: 37.2830, lng: 127.0400 },
+    { no: 60, name: "인계동 나혜석거리",        cat: "glare",    level: 3, lat: 37.2645, lng: 127.0320 },
+    { no: 61, name: "월드컵로 428번길",         cat: "trash",    level: 1, lat: 37.2850, lng: 127.0300 },
+    { no: 62, name: "월드컵로 504번길",         cat: "trash",    level: 1, lat: 37.2880, lng: 127.0270 },
+    { no: 63, name: "연무동 시축공사",          cat: "noise",    level: 2, lat: 37.2935, lng: 127.0290 },
+    { no: 64, name: "연무동",                   cat: "dark",     level: 2, lat: 37.2925, lng: 127.0265 },
+    { no: 65, name: "장안지하차도",             cat: "dark",     level: 2, lat: 37.2925, lng: 127.0130 },
+    { no: 66, name: "파장천로 불법주정차",      cat: "obstacle", level: 2, lat: 37.3050, lng: 127.0030 },
+    { no: 67, name: "송원로 사거리",            cat: "danger",   level: 2, lat: 37.2935, lng: 127.0100 },
+    { no: 68, name: "수성로 222번길 삼거리",    cat: "danger",   level: 1, lat: 37.2880, lng: 127.0060 },
+    { no: 69, name: "조원1동",                  cat: "trash",    level: 1, lat: 37.3000, lng: 127.0150 },
+    { no: 70, name: "한국건강관리협회 경기",    cat: "obstacle", level: 1, lat: 37.2665, lng: 127.0325 },
+    { no: 71, name: "경수대로 642번길 33",      cat: "trash",    level: 1, lat: 37.2780, lng: 127.0300 },
+    { no: 72, name: "경기도 수원시 팔달구",     cat: "pests",    level: 1, lat: 37.2780, lng: 127.0220 },
+    { no: 73, name: "화서동 53-2 외 4필지",     cat: "noise",    level: 1, lat: 37.2860, lng: 127.0000 },
+    { no: 74, name: "지동",                     cat: "dark",     level: 2, lat: 37.2800, lng: 127.0230 },
+    { no: 75, name: "수성로 381번길 19",        cat: "trash",    level: 1, lat: 37.3000, lng: 127.0060 },
+    { no: 76, name: "조원동 경원연립주택",      cat: "pests",    level: 2, lat: 37.3005, lng: 127.0165 },
+    { no: 77, name: "장안로 42번길 38",         cat: "trash",    level: 1, lat: 37.2930, lng: 127.0090 },
+    { no: 78, name: "경수대로 835번길 1",       cat: "trash",    level: 1, lat: 37.2980, lng: 127.0175 },
+    { no: 79, name: "조원로 89번길 다람쥐 공원", cat: "pests",   level: 1, lat: 37.3020, lng: 127.0130 },
+    { no: 80, name: "창훈사거리 지하철 공사",   cat: "noise",    level: 3, lat: 37.3040, lng: 127.0160 },
+    { no: 81, name: "경기남부보훈지청",         cat: "obstacle", level: 1, lat: 37.2900, lng: 127.0060 },
+    { no: 82, name: "인계로 및 덕영대로 공사",  cat: "noise",    level: 3, lat: 37.2600, lng: 127.0250 },
+    { no: 83, name: "두산위브더센트럴수원 공사", cat: "noise",   level: 2, lat: 37.2560, lng: 127.0150 },
+    { no: 84, name: "화서동 360-1번지 일원 공사", cat: "noise",  level: 2, lat: 37.2880, lng: 126.9950 },
+    { no: 85, name: "정자동 학원가",            cat: "traffic",  level: 2, lat: 37.2970, lng: 126.9960 },
+    { no: 86, name: "우만동 주상복합 신축공사", cat: "noise",    level: 2, lat: 37.2820, lng: 127.0330 }
+  ];
+
+  // ─────────────────────────────────────────────
+  // 4. 지도
+  // ─────────────────────────────────────────────
+  const isMobile = window.matchMedia("(max-width: 640px)").matches;
+  const PIN = isMobile ? 26 : 20;   // 모바일은 마커를 크게 (터치용)
+  const map = L.map("map", { zoomControl: false }).setView([37.2800, 127.0200], 14);
+  L.control.zoom({ position: "bottomleft" }).addTo(map);
+  // 베이스맵은 흑백 + 옅게 처리 → 포스터처럼 흰 바탕 위 회색 도로망 느낌
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: "&copy; OpenStreetMap", maxZoom: 19
+  }).addTo(map);
+
+  // ─────────────────────────────────────────────
+  // 5. 스트레스 레이어 — 강도별 동심원 색면 (흐림 + multiply 겹침)
+  // ─────────────────────────────────────────────
+  map.createPane("stress").classList.add("leaflet-stress-pane");
+  map.getPane("stress").style.zIndex = 380;
+  const stressRenderer = L.svg({ pane: "stress", padding: 0.5 });
+
+  const RADIUS = { 1: 230, 2: 340, 3: 480 };       // m
+  const OPACITY = { 1: 0.35, 2: 0.5, 3: 0.68 };   // 강도 → 색 농도
+  const stressLayer = L.layerGroup();
+  const catLayers = {};
+  Object.keys(CATS).forEach((k) => { catLayers[k] = L.layerGroup().addTo(stressLayer); });
+
+  stress.forEach((s) => {
+    const c = CATS[s.cat];
+    const r = RADIUS[s.level], o = OPACITY[s.level];
+    // 바깥 → 안쪽으로 겹칠수록 진해지는 3단 색면
+    [1, 0.66, 0.36].forEach((f, i) => {
+      const circle = L.circle([s.lat, s.lng], {
+        renderer: stressRenderer, radius: r * f, stroke: false,
+        fillColor: c.color, fillOpacity: o * (0.55 + i * 0.25),
+        interactive: i === 0
+      }).addTo(catLayers[s.cat]);
+      if (i === 0) circle.bindPopup(`
+        <span class="pop-no">No. ${s.no} · STRESS</span>
+        <span class="pop-name">${s.name}</span>
+        <span class="pop-chip" style="--c:${c.color}">${c.ko} (${c.en})</span>
+        <span class="pop-meta">강도 ${"■".repeat(s.level)}${"□".repeat(3 - s.level)}</span>
+      `);
+    });
+  });
+  stressLayer.addTo(map);
+
+  // (선택) 포스터 이미지 오버레이: 파일과 모서리 좌표를 넣으면 스트레스 레이어에 함께 표시
+  const STRESS_IMAGE = null;   // 예: "stress_map.png"
+  const stressBounds = null;   // 예: [[남쪽위도, 서쪽경도], [북쪽위도, 동쪽경도]]
+  if (STRESS_IMAGE && stressBounds) {
+    L.imageOverlay(STRESS_IMAGE, stressBounds, { opacity: 0.6 }).addTo(stressLayer);
+  }
+
+  // ─────────────────────────────────────────────
+  // 6. 좋은 기억 장소 레이어 — 정사각형 번호 마커
+  // ─────────────────────────────────────────────
+  const goodLayer = L.layerGroup().addTo(map);
+  const list = document.getElementById("list");
+  const markers = {};
+  let activeNo = null;
+
+  function kakaoLink(p) { return `https://map.kakao.com/link/to/${encodeURIComponent(p.name)},${p.lat},${p.lng}`; }
+  function naverLink(p) { return `https://map.naver.com/v5/search/${encodeURIComponent("수원 " + p.name)}`; }
+  const pinIcon = (no, active) => L.divIcon({
+    className: "", html: `<div class="pin${active ? " active" : ""}">${no}</div>`,
+    iconSize: [PIN, PIN], iconAnchor: [PIN / 2, PIN / 2], popupAnchor: [0, -PIN / 2 - 2]
+  });
+
+  function setActive(no) {
+    if (activeNo && markers[activeNo]) {
+      markers[activeNo].m.setIcon(pinIcon(activeNo, false));
+      markers[activeNo].li.classList.remove("active");
+    }
+    activeNo = no;
+    if (no && markers[no]) {
+      markers[no].m.setIcon(pinIcon(no, true));
+      markers[no].li.classList.add("active");
+      markers[no].li.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  function renderPlace(p) {
+    const m = L.marker([p.lat, p.lng], { icon: pinIcon(p.no), zIndexOffset: 1000 }).addTo(goodLayer);
+    const popup = document.createElement("div");
+    popup.innerHTML = `
+      <span class="pop-no">No. ${p.no} · GOOD MEMORY</span>
+      <span class="pop-name"></span>
+      <span class="pop-meta place-address"></span>
+      <span class="place-description"></span>
+      ${p.approx ? `<span class="pop-meta">※ 대략적인 위치</span>` : ""}
+      <div class="btn-row">
+        <a class="btn" href="${kakaoLink(p)}" target="_blank" rel="noopener">카카오맵</a>
+        <a class="btn" href="${naverLink(p)}" target="_blank" rel="noopener">네이버 지도</a>
+      </div>
+    `;
+    popup.querySelector(".pop-name").textContent = p.name;
+    popup.querySelector(".place-address").textContent = p.addr;
+    popup.querySelector(".place-description").textContent = p.desc;
+    if (p.canDelete) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "place-action";
+      remove.textContent = "장소 삭제";
+      remove.addEventListener("click", async () => {
+        if (!confirm(`‘${p.name}’ 장소를 삭제할까요?`)) return;
+        remove.disabled = true;
+        try {
+          await placeRequest(`/api/places/${p.no}`, { method: "DELETE" });
+          goodLayer.removeLayer(m);
+          li.remove();
+          delete markers[p.no];
+          placeStatus.textContent = "장소를 삭제했습니다.";
+        } catch (error) {
+          placeStatus.textContent = error.message;
+          remove.disabled = false;
+        }
+      });
+      popup.appendChild(remove);
+    }
+    m.bindPopup(popup);
+    m.on("popupopen", () => setActive(p.no));
+    m.on("popupclose", () => { if (activeNo === p.no) setActive(null); });
+
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="n">${p.no}.</span><span></span>`;
+    li.lastElementChild.textContent = p.name;
+    li.onclick = () => {
+      if (!map.hasLayer(goodLayer)) goodLayer.addTo(map);
+      map.setView([p.lat, p.lng], 16);
+      m.openPopup();
+    };
+    list.appendChild(li);
+    markers[p.no] = { m, li };
+    return m;
+  }
+
+  const placeStatus = document.getElementById("place-status");
+  const addPlace = document.getElementById("add-place");
+  const placeDialog = document.getElementById("place-dialog");
+  const placeForm = document.getElementById("place-form");
+  const placeError = document.getElementById("place-error");
+  const savePlace = placeForm.querySelector('[type="submit"]');
+  const cancelPlace = document.getElementById("cancel-place");
+  let selectedPosition = null;
+
+  async function placeRequest(path, options) {
+    let response;
+    try {
+      response = await fetch(path, options);
+    } catch {
+      throw new Error("서버에 연결할 수 없습니다.");
+    }
+    if (response.status === 204) return;
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "장소 정보를 처리할 수 없습니다.");
+    return data;
+  }
+
+  function stopSelecting() {
+    map.off("click", selectPosition);
+    addPlace.textContent = "장소 추가";
+    map.getContainer().style.cursor = "";
+  }
+
+  function selectPosition(event) {
+    stopSelecting();
+    selectedPosition = event.latlng.wrap();
+    placeForm.reset();
+    placeStatus.textContent = "";
+    placeError.textContent = "";
+    document.getElementById("place-coordinates").textContent =
+      `선택한 좌표 ${selectedPosition.lat.toFixed(5)}, ${selectedPosition.lng.toFixed(5)}`;
+    placeDialog.showModal();
+  }
+
+  addPlace.addEventListener("click", () => {
+    if (addPlace.textContent === "위치 선택 취소") {
+      stopSelecting();
+      placeStatus.textContent = "";
+      return;
+    }
+    map.closePopup();
+    addPlace.textContent = "위치 선택 취소";
+    placeStatus.textContent = "지도에서 추가할 위치를 눌러 주세요.";
+    map.getContainer().style.cursor = "crosshair";
+    map.getContainer().scrollIntoView({ block: "nearest" });
+    map.once("click", selectPosition);
+  });
+
+  cancelPlace.addEventListener("click", () => placeDialog.close());
+  placeDialog.addEventListener("cancel", (event) => {
+    if (savePlace.disabled) event.preventDefault();
+  });
+  placeForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    savePlace.disabled = true;
+    cancelPlace.disabled = true;
+    placeError.textContent = "";
+    try {
+      const fields = Object.fromEntries(new FormData(placeForm));
+      const { lat, lng } = selectedPosition;
+      const place = await placeRequest("/api/places", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...fields, lat, lng })
+      });
+      const marker = renderPlace(place);
+      if (!map.hasLayer(goodLayer)) goodLayer.addTo(map);
+      placeDialog.close();
+      marker.openPopup();
+      placeStatus.textContent = "장소를 추가했습니다.";
+    } catch (error) {
+      placeError.textContent = error.message;
+    } finally {
+      savePlace.disabled = false;
+      cancelPlace.disabled = false;
+    }
+  });
+
+  const adminLogout = document.getElementById("admin-logout");
+  adminLogout.addEventListener("click", async () => {
+    try {
+      await placeRequest("/api/admin", { method: "DELETE" });
+      location.reload();
+    } catch (error) {
+      placeStatus.textContent = error.message;
+    }
+  });
+
+  placeRequest("/api/places").then(({ places, admin }) => {
+    places.forEach(renderPlace);
+    addPlace.disabled = false;
+    document.getElementById("admin-login").hidden = admin;
+    adminLogout.hidden = !admin;
+  }).catch((error) => {
+    placeStatus.textContent = error.message;
+  });
+
+  // ─────────────────────────────────────────────
+  // 7. 레이어 토글 (두 레이어 분리)
+  // ─────────────────────────────────────────────
+  L.control.layers(null, {
+    "스트레스 영역 (42–86)": stressLayer,
+    "좋은 기억 장소": goodLayer
+  }, { collapsed: isMobile, position: "topleft" }).addTo(map);   // 모바일은 접어서 지도 공간 확보
+
+  map.on("layeradd layerremove", () => list.classList.toggle("off", !map.hasLayer(goodLayer)));
+
+  // ─────────────────────────────────────────────
+  // 8. 범례 (카테고리 클릭 → 해당 색면만 켜고 끄기)
+  // ─────────────────────────────────────────────
+  const legend = document.getElementById("legend");
+  GROUPS.forEach((g) => {
+    const div = document.createElement("div");
+    div.innerHTML = `<h4>${g.name}</h4>`;
+    g.cats.forEach((k) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.style.setProperty("--c", CATS[k].color);
+      b.textContent = `${CATS[k].ko} (${CATS[k].en})`;
+      b.onclick = () => {
+        const on = stressLayer.hasLayer(catLayers[k]);
+        on ? stressLayer.removeLayer(catLayers[k]) : stressLayer.addLayer(catLayers[k]);
+        b.classList.toggle("off", on);
+        drawWheel();
+      };
+      div.appendChild(b);
+    });
+    legend.appendChild(div);
+  });
+  legend.insertAdjacentHTML("beforeend", `<p class="hint">항목을 누르면 해당 스트레스 색면을 켜고 끌 수 있습니다.</p>`);
+
+  // ─────────────────────────────────────────────
+  // 9. stress profile 휠 (포스터 우상단 다이어그램)
+  //    10개 카테고리 × 3단 링, 바깥일수록 진함 = 강도
+  // ─────────────────────────────────────────────
+  function drawWheel() {
+    const svg = document.getElementById("wheel");
+    const order = GROUPS.flatMap((g) => g.cats);
+    const n = order.length, step = (Math.PI * 2) / n;
+    const pt = (r, a) => `${(r * Math.sin(a)).toFixed(2)},${(-r * Math.cos(a)).toFixed(2)}`;
+    let out = "";
+    order.forEach((k, i) => {
+      const a0 = i * step - step / 2, a1 = a0 + step;
+      const on = stressLayer.hasLayer(catLayers[k]);
+      [[18, 38, 0.35], [38, 58, 0.65], [58, 78, 1]].forEach(([r0, r1, op]) => {
+        out += `<polygon points="${pt(r0, a0)} ${pt(r1, a0)} ${pt(r1, a1)} ${pt(r0, a1)}"
+          fill="${on ? CATS[k].color : "#e6e6e6"}" fill-opacity="${op}" stroke="#fff" stroke-width="1.2"/>`;
+      });
+      const [lx, ly] = pt(93, i * step).split(",");
+      out += `<text x="${lx}" y="${ly}" text-anchor="middle" dominant-baseline="middle">${CATS[k].ko}</text>`;
+    });
+    out += `<circle r="18" fill="#fff" stroke="#111" stroke-width="1"/>`;
+    svg.innerHTML = out;
+  }
+  drawWheel();
+
+  // ─────────────────────────────────────────────
+  // 10. 좌표 확인 도우미: 우클릭(길게 누르기)
+  // ─────────────────────────────────────────────
+  map.on("contextmenu", (e) => {
+    L.popup().setLatLng(e.latlng)
+      .setContent(`<span class="pop-meta">lat: ${e.latlng.lat.toFixed(5)}, lng: ${e.latlng.lng.toFixed(5)}</span>`)
+      .openOn(map);
+  });
+</script>
+</body>
+</html>
